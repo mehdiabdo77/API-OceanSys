@@ -8,7 +8,13 @@ from app.models.scanner.Customer_Idit import CustomerIditModel
 from app.models.scanner.product_category_customer import ProductCategoryCustomerModel
 from app.models.user.user_model import UserModel
 from app.models.scanner.visit_report import VisitReportModel
+from app.models.scanner.questionnaire.questionnaire_model import QuestionnaireModel
+from app.models.scanner.questionnaire.ownership_type_model import OwnershipTypeModel
+from app.models.scanner.questionnaire.location_type_model import LocationTypeModel
+from app.models.scanner.questionnaire.customer_traffic_model import CustomerTrafficModel
+from app.models.scanner.questionnaire.sales_potential_model import SalesPotentialModel
 from app.schemas.customer_schemas import CustomerEdit, DisActiveDescription , ProductCategory, CRMCustomerDescription
+from app.schemas.questionnaire_schemas import QuestionnaireCreate
 from ..core.base import SessionLocal, engine
 
 def getCustomerInfo(user_id):
@@ -180,11 +186,8 @@ def update_customer_isvisit(customer_code: int , visit :int = 2):
            .first()
         if report:
             report.visit_status = visit # type: ignore
-        db.commit()       
-        db.refresh(report) 
-
-        
-        db.commit()
+            db.commit()
+            db.refresh(report)
         return {"message": "CRM customer description saved successfully"}
     except Exception as e:
         if db is not None:
@@ -217,6 +220,63 @@ def update_customer_isedit(customer_code: int, edit: int = 1):
     except Exception as e:
         if db is not None:
             db.rollback()
+        print(f"Unexpected error: {str(e)}")
+        return {"error": str(e), "data": {}}
+    finally:
+        if db is not None:
+            db.close()
+
+
+def save_questionnaire(data: QuestionnaireCreate, user_id: int):
+    db = None
+    try:
+        db = SessionLocal()
+        questionnaire_record = QuestionnaireModel(
+            CustomerID=data.customer_code,
+            VisitID=None,
+            StoreType=data.store_type,
+            OwnershipTypeID=data.ownership_type_id,
+            TotalArea=data.total_area,
+            BranchCount=data.branch_count,
+            LocationTypeID=data.location_type_id,
+            CustomerTrafficID=data.customer_traffic_id,
+            DeliveryCapability=data.delivery_capability,
+            SalesPotentialID=data.sales_potential_id,
+            HasShelf=data.has_shelf,
+            HasRefrigerator=data.has_refrigerator,
+            InspectorNotes=data.inspector_notes,
+            CreatedAt=datetime.now(),
+            CreatedBy=user_id
+        )
+        db.add(questionnaire_record)
+        db.commit()
+        return {"message": "Questionnaire saved successfully"}
+    except Exception as e:
+        if db is not None:
+            db.rollback()
+        print(f"Unexpected error: {str(e)}")
+        return {"error": str(e), "data": {}}
+    finally:
+        if db is not None:
+            db.close()
+
+
+def get_questionnaire_options():
+    db = None
+    try:
+        db = SessionLocal()
+        ownerships = db.query(OwnershipTypeModel).all()
+        locations = db.query(LocationTypeModel).all()
+        traffics = db.query(CustomerTrafficModel).all()
+        potentials = db.query(SalesPotentialModel).all()
+
+        return {
+            "ownership_types": [{"id": o.OwnershipTypeID, "name": o.OwnershipTypeName} for o in ownerships],
+            "location_types": [{"id": l.LocationTypeID, "name": l.LocationTypeName} for l in locations],
+            "customer_traffics": [{"id": t.CustomerTrafficID, "name": t.CustomerTrafficName} for t in traffics],
+            "sales_potentials": [{"id": s.SalesPotentialID, "name": s.SalesPotentialName} for s in potentials]
+        }
+    except Exception as e:
         print(f"Unexpected error: {str(e)}")
         return {"error": str(e), "data": {}}
     finally:

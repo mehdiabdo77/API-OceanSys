@@ -3,8 +3,19 @@ from typing import List
 from fastapi import APIRouter, Depends
 from app.auth.auth_handler import get_current_user
 from app.auth.permissions import permission_required
-from app.services.customer_service import getCustomerInfo, sendDisActiveDescription , sendProductCategory , sendCRMCustomerDescription , update_customer_isvisit, save_customer_edit , update_customer_isedit
-from app.schemas.customer_schemas import CustomerModel , CustomerEdit, DisActiveDescription, ProductCategory , CRMCustomerDescription , TaskComplete
+from app.services.customer_service import (
+    getCustomerInfo, 
+    sendDisActiveDescription, 
+    sendProductCategory, 
+    sendCRMCustomerDescription, 
+    update_customer_isvisit, 
+    save_customer_edit, 
+    update_customer_isedit,
+    save_questionnaire,
+    get_questionnaire_options
+)
+from app.schemas.customer_schemas import CustomerModel, CustomerEdit, DisActiveDescription, ProductCategory, CRMCustomerDescription, TaskComplete
+from app.schemas.questionnaire_schemas import QuestionnaireCreate
 from app.core.config import ACCESS_TOKEN_EXPIRE_MINUTES
 from app.utils.constans import Permissions
 
@@ -216,3 +227,67 @@ def task_complete ( data: TaskComplete, username: str = Depends(get_current_user
         raise HTTPException(status_code=400, detail=visit_update["error"])
     return visit_update
 
+
+@customer_router.post("/questionnaire")
+def submit_questionnaire(
+    data: QuestionnaireCreate,
+    user_id = Depends(permission_required(Permissions.CUSTOMER_SCAN))
+):
+    """
+    ثبت پرسش‌نامه بازرسی مشتری
+    ---------------------------------
+    این روت برای ثبت اطلاعات پرسش‌نامه بازرسی مشتری استفاده می‌شود.
+    مراحل انجام:
+    1. ذخیره اطلاعات پرسش‌نامه در جدول Questionnaire (با VisitID معادل null)
+    2. به‌روزرسانی وضعیت بازدید (isvisit) مشتری
+    نیاز به دسترسی CUSTOMER_SCAN دارد.
+    
+    Submit customer questionnaire
+    -----------------------------------
+    This endpoint is used to record customer questionnaire information.
+    Steps:
+    1. Save questionnaire data to Questionnaire table (with VisitID as null)
+    2. Update customer visit status (isvisit)
+    Requires CUSTOMER_SCAN permission.
+    """
+    if isinstance(user_id, dict) and "error" in user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    resolved_user_id = user_id if not isinstance(user_id, dict) else user_id.get("user_id", 0)
+    result = save_questionnaire(data, resolved_user_id)
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    
+    visit_update = update_customer_isvisit(int(data.customer_code))
+    if "error" in visit_update:
+        raise HTTPException(status_code=400, detail=visit_update["error"])
+        
+    return {
+        "message": result.get("message"),
+        "visit": visit_update.get("message")
+    }
+
+
+@customer_router.get("/questionnaire/options")
+def questionnaire_options(
+    user_id = Depends(permission_required(Permissions.CUSTOMER_SCAN))
+):
+    """
+    دریافت گزینه‌های انتخابی پرسش‌نامه
+    ---------------------------------
+    این روت لیست گزینه‌های مجاز برای جدول‌های مرجع پرسش‌نامه (وضعیت مالکیت، نوع محل، میزان مراجعه، پتانسیل فروش) را برمی‌گرداند.
+    نیاز به دسترسی CUSTOMER_SCAN دارد.
+    
+    Get questionnaire options
+    -----------------------------------
+    This endpoint returns the allowed options for questionnaire reference tables.
+    Requires CUSTOMER_SCAN permission.
+    """
+    if isinstance(user_id, dict) and "error" in user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+        
+    options = get_questionnaire_options()
+    if "error" in options:
+        raise HTTPException(status_code=400, detail=options["error"])
+        
+    return options
